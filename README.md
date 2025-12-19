@@ -1,6 +1,6 @@
 # TheTravo - Shoe Store App
 
-A React Native mobile application built with Expo for a shoe store marketplace. TheTravo is a modern, cross-platform app that works on Android, iOS, and Web.
+A React Native mobile application built with Expo for a shoe store marketplace. TheTravo is a modern, cross-platform app that works on Android, iOS, and Web. 
 
 ## Project Overview
 
@@ -163,21 +163,6 @@ AppNavigator.js sets up:
 - ✅ **iOS** - Via iOS simulator or physical device (macOS required)
 - ✅ **Web** - Via browser with Expo Web
 
-## Notes
 
-- This is a private project (see `package.json`)
-- The app uses modern React (v19) with React Native 0.81.5
-- Navigation is set up using React Navigation with stack and tab navigation options
-- The app supports light user interface style by default
-- Edge-to-edge display enabled for Android devices
 
-## Next Steps
 
-1. Create the navigation structure referenced in `App.js` (`.expo/src/navigation/AppNavigator.js`)
-2. Add your app screens and components
-3. Customize styling and branding
-4. Test on your target platforms (Android, iOS, or Web)
-
-## License
-
-This project is private. Contact the maintainer for usage rights.
