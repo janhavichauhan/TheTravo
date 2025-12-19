@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "ShoeStoreApp",
-    "slug": "ShoeStoreApp",
+    "name": "TheTravo",
+    "slug": "TheTravo",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
