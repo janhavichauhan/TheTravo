@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import {
   View,
   Text,
@@ -11,9 +11,11 @@ import {
   Platform,
   TextInput,
   Dimensions,
+  ActivityIndicator,
 } from 'react-native';
 import { ChevronLeft, Eye, EyeOff, Mail, User, Lock } from 'lucide-react-native';
 import { COLORS } from '../constants/theme';
+import { useAuth } from '../context/AuthContext';
 
 const { width, height } = Dimensions.get('window');
 
@@ -57,19 +59,44 @@ const RegisterScreen = ({ navigation }) => {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const { register, loading } = useAuth();
 
   const validateEmail = (e) => /\S+@\S+\.\S+/.test(e);
+  const validatePassword = (p) => p.length >= 6;
 
-  const handleRegister = () => {
-    if (!name || !email || !password) {
-      Alert.alert('Validation', 'Please fill all fields');
+  const handleRegister = async () => {
+    // Input validation
+    if (!name.trim()) {
+      Alert.alert('Validation Error', 'Please enter your full name');
       return;
     }
+    
+    if (!email.trim()) {
+      Alert.alert('Validation Error', 'Please enter your email address');
+      return;
+    }
+    
     if (!validateEmail(email)) {
-      Alert.alert('Validation', 'Invalid email address');
+      Alert.alert('Validation Error', 'Please enter a valid email address');
       return;
     }
-    navigation.navigate('Main');
+    
+    if (!password) {
+      Alert.alert('Validation Error', 'Please enter a password');
+      return;
+    }
+    
+    if (!validatePassword(password)) {
+      Alert.alert('Validation Error', 'Password must be at least 6 characters long');
+      return;
+    }
+
+    const result = await register(email.trim(), password, name.trim());
+    
+    if (!result.success) {
+      Alert.alert('Registration Failed', result.error);
+    }
+    // Navigation will be handled automatically by AuthContext state change
   };
 
   return (
@@ -114,8 +141,19 @@ const RegisterScreen = ({ navigation }) => {
               secureTextEntry
             />
 
-            <TouchableOpacity style={styles.primaryBtn} onPress={handleRegister}>
-              <Text style={styles.primaryBtnText}>Create Account</Text>
+            <TouchableOpacity 
+              style={[styles.primaryBtn, loading && styles.primaryBtnDisabled]} 
+              onPress={handleRegister}
+              disabled={loading}
+            >
+              {loading ? (
+                <View style={styles.loadingContainer}>
+                  <ActivityIndicator size="small" color="white" />
+                  <Text style={styles.primaryBtnText}>Creating Account...</Text>
+                </View>
+              ) : (
+                <Text style={styles.primaryBtnText}>Create Account</Text>
+              )}
             </TouchableOpacity>
 
             <TouchableOpacity style={styles.googleBtn}>
@@ -220,6 +258,18 @@ const styles = StyleSheet.create({
     color: 'white',
     fontSize: 16,
     fontWeight: '700',
+  },
+
+  primaryBtnDisabled: {
+    backgroundColor: COLORS.textGrey,
+    opacity: 0.7,
+  },
+
+  loadingContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
   },
 
   googleBtn: {
