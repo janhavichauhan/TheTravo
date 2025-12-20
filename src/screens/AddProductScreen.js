@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -12,12 +12,17 @@ import {
   Dimensions,
   Alert,
   ActivityIndicator,
+  Image,
 } from 'react-native';
 import {
   ChevronLeft,
   Tag,
   DollarSign,
+  Camera,
+  Image as ImageIcon,
+  XCircle
 } from 'lucide-react-native';
+import * as ImagePicker from 'expo-image-picker'; // Import Image Picker
 import { Formik } from 'formik';
 import * as Yup from 'yup';
 import { COLORS } from '../constants/theme';
@@ -25,81 +30,88 @@ import { productService } from '../services/productService';
 
 const { height } = Dimensions.get('window');
 
-// Validation Schema using Yup
+// Updated Schema (Image is optional, but you can make it required if you want)
 const validationSchema = Yup.object().shape({
   title: Yup.string()
     .required('Product title is required')
-    .min(3, 'Title must be at least 3 characters')
-    .max(50, 'Title must be less than 50 characters'),
+    .min(3, 'Title must be at least 3 characters'),
   description: Yup.string()
     .required('Product description is required')
-    .min(10, 'Description must be at least 10 characters')
-    .max(500, 'Description must be less than 500 characters'),
+    .min(10, 'Description must be at least 10 characters'),
   price: Yup.number()
     .required('Product price is required')
-    .positive('Price must be a positive number')
-    .min(0.01, 'Price must be at least $0.01')
-    .max(999999, 'Price must be less than $999,999'),
+    .positive('Price must be a positive number'),
 });
 
 const AddProductScreen = ({ navigation }) => {
+  const [imageUri, setImageUri] = useState(null);
+  const [imageBase64, setImageBase64] = useState(null);
+
+  // 📸 Image Picker Logic
+  const pickImage = async () => {
+    try {
+      let result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        aspect: [4, 3],
+        quality: 0.7,
+        base64: true, // Crucial for Supabase Upload
+      });
+
+      if (!result.canceled) {
+        setImageUri(result.assets[0].uri);
+        setImageBase64(result.assets[0].base64);
+      }
+    } catch (error) {
+      Alert.alert('Error', 'Could not pick image');
+    }
+  };
+
+  // Remove Image Logic
+  const removeImage = () => {
+    setImageUri(null);
+    setImageBase64(null);
+  };
+
   const handleSubmit = async (values, { setSubmitting, resetForm }) => {
     try {
       console.log('📝 Form Submission Started...');
-      console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-      
-      // Prepare product data object
+
       const productData = {
         title: values.title.trim(),
         description: values.description.trim(),
         price: parseFloat(values.price),
         status: 'active',
+        // imageBase64 is passed separately to the service
       };
-      
-      // Log product data to console
-      console.log('📦 Product Data Prepared:');
-      console.log('   Title:', productData.title);
-      console.log('   Description:', productData.description);
-      console.log('   Price: $', productData.price.toFixed(2));
-      console.log('   Status:', productData.status);
-      console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-      
-      // Add product to Firestore
-      console.log('💾 Saving product to Firestore...');
-      const productId = await productService.addProduct(productData);
-      
-      console.log('✅ Product saved successfully!');
-      console.log('🆔 Product ID:', productId);
-      console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n');
-      
-      // Show success message
+
+      // Call Supabase Service
+      await productService.addProduct(productData, imageBase64);
+
       Alert.alert(
         '✅ Success!',
-        `Product "${productData.title}" has been added successfully!\n\nPrice: $${productData.price.toFixed(2)}`,
+        `Product "${productData.title}" added!`,
         [
           {
             text: 'Add Another',
             onPress: () => {
               resetForm();
+              removeImage();
             },
           },
           {
             text: 'Go Back',
             onPress: () => {
-              resetForm();
               navigation.goBack();
             },
             style: 'cancel',
           },
         ]
       );
-      
+
     } catch (error) {
       console.error('❌ Submit error:', error);
-      Alert.alert(
-        '❌ Error',
-        'Failed to submit product. Please try again.\n\nError: ' + error.message
-      );
+      Alert.alert('❌ Error', 'Failed to save product: ' + error.message);
     } finally {
       setSubmitting(false);
     }
@@ -130,11 +142,7 @@ const AddProductScreen = ({ navigation }) => {
 
           {/* FORM CARD */}
           <Formik
-            initialValues={{
-              title: '',
-              description: '',
-              price: '',
-            }}
+            initialValues={{ title: '', description: '', price: '' }}
             validationSchema={validationSchema}
             onSubmit={handleSubmit}
           >
@@ -148,6 +156,24 @@ const AddProductScreen = ({ navigation }) => {
               isSubmitting,
             }) => (
               <View style={styles.card}>
+                
+                {/* 🖼️ IMAGE UPLOAD SECTION */}
+                <View style={styles.imageSection}>
+                  {imageUri ? (
+                    <View style={styles.imagePreviewWrapper}>
+                      <Image source={{ uri: imageUri }} style={styles.imagePreview} />
+                      <TouchableOpacity style={styles.removeImageBtn} onPress={removeImage}>
+                        <XCircle color="#FF6B6B" size={24} fill="white" />
+                      </TouchableOpacity>
+                    </View>
+                  ) : (
+                    <TouchableOpacity style={styles.uploadPlaceholder} onPress={pickImage}>
+                      <Camera color={COLORS.textGrey} size={32} />
+                      <Text style={styles.uploadText}>Tap to add image</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+
                 {/* Product Title */}
                 <View style={styles.inputWrap}>
                   <Tag color={COLORS.textGrey} size={18} />
@@ -210,7 +236,7 @@ const AddProductScreen = ({ navigation }) => {
                     <View style={styles.submitBtnContent}>
                       <ActivityIndicator size="small" color="white" />
                       <Text style={[styles.submitText, { marginLeft: 10 }]}>
-                        Saving Product...
+                        Uploading...
                       </Text>
                     </View>
                   ) : (
@@ -218,10 +244,6 @@ const AddProductScreen = ({ navigation }) => {
                   )}
                 </TouchableOpacity>
                 
-                {/* Info Text */}
-                <Text style={styles.infoText}>
-                  💡 Product will be saved to Firestore database
-                </Text>
               </View>
             )}
           </Formik>
@@ -237,7 +259,6 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: COLORS.background,
   },
-
   hero: {
     height: height * 0.32,
     paddingHorizontal: 24,
@@ -247,7 +268,6 @@ const styles = StyleSheet.create({
     borderBottomLeftRadius: 40,
     borderBottomRightRadius: 40,
   },
-
   backBtn: {
     position: 'absolute',
     top: 20,
@@ -259,21 +279,18 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-
   heroTitle: {
     color: 'white',
     fontSize: 32,
     fontWeight: '800',
     marginBottom: 6,
   },
-
   heroSubtitle: {
     color: 'rgba(255,255,255,0.85)',
     fontSize: 15,
     maxWidth: '85%',
     lineHeight: 22,
   },
-
   card: {
     backgroundColor: COLORS.card,
     marginTop: -60,
@@ -286,7 +303,49 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 10 },
     elevation: 10,
   },
+  
+  /* IMAGE PICKER STYLES */
+  imageSection: {
+    marginBottom: 20,
+    alignItems: 'center',
+  },
+  uploadPlaceholder: {
+    width: '100%',
+    height: 150,
+    backgroundColor: COLORS.background,
+    borderRadius: 16,
+    borderWidth: 2,
+    borderColor: COLORS.textGrey,
+    borderStyle: 'dashed',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 10,
+  },
+  uploadText: {
+    color: COLORS.textGrey,
+    fontSize: 14,
+  },
+  imagePreviewWrapper: {
+    width: '100%',
+    height: 200,
+    borderRadius: 16,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  imagePreview: {
+    width: '100%',
+    height: '100%',
+    resizeMode: 'cover',
+  },
+  removeImageBtn: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    backgroundColor: 'white',
+    borderRadius: 15,
+  },
 
+  /* INPUT STYLES */
   inputWrap: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -297,23 +356,19 @@ const styles = StyleSheet.create({
     marginBottom: 14,
     gap: 10,
   },
-
   input: {
     flex: 1,
     color: 'white',
     fontSize: 15,
   },
-
   textAreaWrap: {
     height: 120,
     alignItems: 'flex-start',
     paddingTop: 14,
   },
-
   textArea: {
     textAlignVertical: 'top',
   },
-
   submitBtn: {
     backgroundColor: COLORS.primary,
     paddingVertical: 16,
@@ -321,18 +376,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: 6,
   },
-
   submitText: {
     color: 'white',
     fontSize: 16,
     fontWeight: '700',
   },
-
   submitBtnDisabled: {
     backgroundColor: COLORS.textGrey,
     opacity: 0.7,
   },
-
   errorText: {
     color: '#FF6B6B',
     fontSize: 12,
@@ -341,15 +393,6 @@ const styles = StyleSheet.create({
     marginLeft: 16,
     fontWeight: '500',
   },
-
-  infoText: {
-    color: COLORS.textGrey,
-    fontSize: 12,
-    textAlign: 'center',
-    marginTop: 12,
-    fontStyle: 'italic',
-  },
-
   submitBtnContent: {
     flexDirection: 'row',
     alignItems: 'center',
