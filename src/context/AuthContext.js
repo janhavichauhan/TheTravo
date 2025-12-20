@@ -1,7 +1,6 @@
-import { createContext, useContext, useEffect, useState } from 'react';
-import { onAuthStateChanged } from 'firebase/auth';
-import { auth } from '../firebase';
-import { authService } from '../services/authService';
+import React, { createContext, useContext, useEffect, useState } from 'react';
+import { supabase } from '../supabase'; // Make sure this path points to your supabase.js config
+import { storeUserSession, getUserSession, clearUserSession } from '../utils/session';
 
 // Create Auth Context
 const AuthContext = createContext({});
@@ -18,145 +17,131 @@ export const useAuth = () => {
 // Auth Provider Component
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [initializing, setInitializing] = useState(true);
+  const [isLoading, setIsLoading] = useState(true); // Replaces 'initializing' for clearer flow
 
-  // Auth state change listener
+  // 1. Auto-Login Logic (Check AsyncStorage on App Launch)
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
-      if (firebaseUser) {
-        // User is signed in
-        const userData = {
-          uid: firebaseUser.uid,
-          email: firebaseUser.email,
-          displayName: firebaseUser.displayName,
-          emailVerified: firebaseUser.emailVerified,
-          photoURL: firebaseUser.photoURL,
-        };
+    const checkSession = async () => {
+      try {
+        console.log('🔍 AUTH: Checking for local session...');
+        const savedUser = await getUserSession();
         
-        setUser(userData);
-        console.log('LOG  Auth state changed: User:', userData.uid);
-      } else {
-        // User is signed out
-        setUser(null);
-        console.log('LOG  Auth state changed: No user');
+        if (savedUser) {
+          console.log('✅ AUTH: Local session found. Auto-logging in:', savedUser.email);
+          setUser(savedUser);
+        } else {
+          console.log('ℹ️ AUTH: No local session found.');
+        }
+      } catch (error) {
+        console.error('❌ AUTH: Session check failed', error);
+      } finally {
+        setIsLoading(false); // Stop the splash screen
       }
-      
-      if (initializing) {
-        setInitializing(false);
-      }
-      setLoading(false);
-    });
-
-    // Cleanup subscription on unmount
-    return () => {
-      unsubscribe();
     };
-  }, [initializing]);
 
-  // Login function
+    checkSession();
+  }, []);
+
+  // 2. Login function
   const login = async (email, password) => {
     try {
-      setLoading(true);
-      console.log('LOG  Attempting to login user:', email);
+      setIsLoading(true);
+      console.log('LOG Attempting to login user:', email);
       
-      const result = await authService.signInUser(email, password);
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
       
-      if (result.success) {
-        console.log('LOG  Login successful');
-        // User state will be updated by onAuthStateChanged listener
+      if (error) throw error;
+
+      if (data.user) {
+        console.log('LOG Login successful');
+        
+        // Save to State
+        setUser(data.user);
+        
+        // Save to AsyncStorage (Assignment Constraint)
+        await storeUserSession(data.user);
+        
         return { success: true };
-      } else {
-        return { success: false, error: result.error };
       }
-      
     } catch (error) {
-      console.error('LOG  Login error:', error);
-      return { success: false, error: 'Login failed. Please try again.' };
+      console.error('LOG Login error:', error.message);
+      return { success: false, error: error.message };
     } finally {
-      setLoading(false);
+      setIsLoading(false);
     }
   };
 
-  // Register function
+  // 3. Register function
   const register = async (email, password, displayName) => {
     try {
-      setLoading(true);
-      console.log('LOG  Attempting to register user:', email);
+      setIsLoading(true);
+      console.log('LOG Attempting to register user:', email);
       
-      const result = await authService.registerUser(email, password, displayName);
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          data: { full_name: displayName }, // Supabase stores metadata here
+        },
+      });
       
-      if (result.success) {
-        console.log('LOG  Registration successful');
-        // User state will be updated by onAuthStateChanged listener
+      if (error) throw error;
+
+      if (data.user) {
+        console.log('LOG Registration successful');
+        
+        // Note: By default Supabase might require email confirmation.
+        // If "Enable Confirm Email" is OFF in dashboard, this logs them in.
+        setUser(data.user);
+        await storeUserSession(data.user);
+
         return { success: true };
-      } else {
-        return { success: false, error: result.error };
       }
-      
     } catch (error) {
-      console.error('LOG  Registration error:', error);
-      return { success: false, error: 'Registration failed. Please try again.' };
+      console.error('LOG Registration error:', error.message);
+      return { success: false, error: error.message };
     } finally {
-      setLoading(false);
+      setIsLoading(false);
     }
   };
 
-  // Logout function
+  // 4. Logout function
   const logout = async () => {
     try {
-      setLoading(true);
+      setIsLoading(true);
       
-      const result = await authService.signOutUser();
+      const { error } = await supabase.auth.signOut();
+      if (error) throw error;
+
+      console.log('LOG Logout successful');
       
-      if (result.success) {
-        console.log('LOG  Logout successful');
-        // User state will be updated by onAuthStateChanged listener
-        return { success: true };
-      } else {
-        return { success: false, error: result.error };
-      }
+      // Clear State
+      setUser(null);
       
+      // Clear AsyncStorage (Assignment Constraint)
+      await clearUserSession();
+      
+      return { success: true };
+
     } catch (error) {
-      console.error('LOG  Logout error:', error);
+      console.error('LOG Logout error:', error.message);
       return { success: false, error: 'Logout failed. Please try again.' };
     } finally {
-      setLoading(false);
-    }
-  };
-
-  // Reset password function
-  const resetPassword = async (email) => {
-    try {
-      console.log('\n🔐 AUTH CONTEXT: Attempting password reset...');
-      console.log('📧 Email:', email);
-      
-      const result = await authService.resetPassword(email);
-      
-      if (result.success) {
-        console.log('✅ AUTH CONTEXT: Password reset email sent!');
-        return { success: true };
-      } else {
-        console.log('❌ AUTH CONTEXT: Password reset failed -', result.error);
-        return { success: false, error: result.error };
-      }
-      
-    } catch (error) {
-      console.error('❌ AUTH CONTEXT: Password reset error:', error);
-      return { success: false, error: 'Password reset failed. Please try again.' };
+      setIsLoading(false);
     }
   };
 
   // Context value
   const value = {
     user,
-    loading,
-    initializing,
+    isLoading,
     isAuthenticated: !!user,
     login,
     register,
     logout,
-    resetPassword,
   };
 
   return (

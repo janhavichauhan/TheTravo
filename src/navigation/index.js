@@ -12,10 +12,10 @@ import { COLORS } from '../constants/theme';
  * AppNavigator (for authenticated users) based on auth state
  */
 export default function RootNavigator() {
-  const { user, initializing } = useAuth();
+  const { user, isLoading } = useAuth();
 
-  // Show loading indicator while checking auth status on app launch
-  if (initializing) {
+  // 1. Show Splash/Loading Screen while checking AsyncStorage
+  if (isLoading) {
     return (
       <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color={COLORS.primary} />
@@ -23,7 +23,7 @@ export default function RootNavigator() {
     );
   }
 
-  // Conditionally render navigators based on login state
+  // 2. Auto-Login Logic: If user exists, show App; else show Auth
   return (
     <NavigationContainer>
       {user ? <AppNavigator /> : <AuthNavigator />}
@@ -36,7 +36,6 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: COLORS.background,
+    backgroundColor: COLORS.background, // Matches your theme
   },
 });
-
