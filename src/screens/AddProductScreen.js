@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import {
   View,
   Text,
@@ -11,18 +11,17 @@ import {
   ScrollView,
   Dimensions,
   Alert,
-  Image,
+  ActivityIndicator,
 } from 'react-native';
 import {
   ChevronLeft,
-  Image as ImageIcon,
   Tag,
   DollarSign,
 } from 'lucide-react-native';
 import { Formik } from 'formik';
 import * as Yup from 'yup';
-import * as ImagePicker from 'expo-image-picker';
 import { COLORS } from '../constants/theme';
+import { productService } from '../services/productService';
 
 const { height } = Dimensions.get('window');
 
@@ -44,36 +43,6 @@ const validationSchema = Yup.object().shape({
 });
 
 const AddProductScreen = ({ navigation }) => {
-  const [selectedImage, setSelectedImage] = useState(null);
-  const [submittedProducts, setSubmittedProducts] = useState([]);
-
-  // Function to pick image from gallery
-  const pickImage = async () => {
-    try {
-      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      
-      if (status !== 'granted') {
-        Alert.alert('Permission needed', 'Please grant camera roll permissions to upload images.');
-        return;
-      }
-
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        allowsEditing: true,
-        aspect: [1, 1],
-        quality: 0.8,
-      });
-
-      if (!result.canceled && result.assets[0]) {
-        setSelectedImage(result.assets[0]);
-        console.log('✅ Image selected:', result.assets[0].uri);
-      }
-    } catch (error) {
-      Alert.alert('Error', 'Failed to pick image. Please try again.');
-      console.error('❌ Image picker error:', error);
-    }
-  };
-
   const handleSubmit = async (values, { setSubmitting, resetForm }) => {
     try {
       console.log('📝 Form Submission Started...');
@@ -81,59 +50,43 @@ const AddProductScreen = ({ navigation }) => {
       
       // Prepare product data object
       const productData = {
-        id: Date.now().toString(), // Generate unique ID
         title: values.title.trim(),
         description: values.description.trim(),
         price: parseFloat(values.price),
-        imageUri: selectedImage ? selectedImage.uri : null,
-        imageName: selectedImage ? selectedImage.fileName || 'product-image.jpg' : 'No image',
         status: 'active',
-        createdAt: new Date().toISOString(),
       };
       
       // Log product data to console
-      console.log('📦 Product Data Collected:');
+      console.log('📦 Product Data Prepared:');
       console.log('   Title:', productData.title);
       console.log('   Description:', productData.description);
       console.log('   Price: $', productData.price.toFixed(2));
-      console.log('   Image:', productData.imageName);
       console.log('   Status:', productData.status);
-      console.log('   Created At:', productData.createdAt);
       console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
       
-      // Simulate processing delay
-      await new Promise(resolve => setTimeout(resolve, 1500));
+      // Add product to Firestore
+      console.log('💾 Saving product to Firestore...');
+      const productId = await productService.addProduct(productData);
       
-      // Add to local state (simulating database storage)
-      setSubmittedProducts(prev => [...prev, productData]);
-      
-      console.log('✅ Product added to local state successfully!');
-      console.log('📊 Total products in local state:', submittedProducts.length + 1);
+      console.log('✅ Product saved successfully!');
+      console.log('🆔 Product ID:', productId);
       console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n');
       
       // Show success message
       Alert.alert(
         '✅ Success!',
-        `Product "${productData.title}" has been added successfully!\n\nPrice: $${productData.price.toFixed(2)}\n\nCheck console for full details.`,
+        `Product "${productData.title}" has been added successfully!\n\nPrice: $${productData.price.toFixed(2)}`,
         [
-          {
-            text: 'View Console',
-            onPress: () => {
-              console.log('📋 All Submitted Products:', submittedProducts);
-            },
-          },
           {
             text: 'Add Another',
             onPress: () => {
               resetForm();
-              setSelectedImage(null);
             },
           },
           {
             text: 'Go Back',
             onPress: () => {
               resetForm();
-              setSelectedImage(null);
               navigation.goBack();
             },
             style: 'cancel',
@@ -244,32 +197,6 @@ const AddProductScreen = ({ navigation }) => {
                   <Text style={styles.errorText}>{errors.price}</Text>
                 )}
 
-                {/* Upload Box - Functional Image Picker */}
-                <TouchableOpacity 
-                  style={styles.uploadBox} 
-                  activeOpacity={0.85}
-                  onPress={pickImage}
-                >
-                  {selectedImage ? (
-                    <View style={styles.imagePreviewContainer}>
-                      <Image 
-                        source={{ uri: selectedImage.uri }} 
-                        style={styles.imagePreview}
-                      />
-                      <Text style={styles.uploadTitle}>Image Selected</Text>
-                      <Text style={styles.uploadSub}>Tap to change image</Text>
-                    </View>
-                  ) : (
-                    <>
-                      <ImageIcon color={COLORS.primary} size={28} />
-                      <Text style={styles.uploadTitle}>Upload Image</Text>
-                      <Text style={styles.uploadSub}>
-                        Tap to select product image
-                      </Text>
-                    </>
-                  )}
-                </TouchableOpacity>
-
                 {/* Submit Button */}
                 <TouchableOpacity 
                   style={[
@@ -279,14 +206,21 @@ const AddProductScreen = ({ navigation }) => {
                   onPress={handleSubmit}
                   disabled={isSubmitting}
                 >
-                  <Text style={styles.submitText}>
-                    {isSubmitting ? 'Processing...' : 'List Product'}
-                  </Text>
+                  {isSubmitting ? (
+                    <View style={styles.submitBtnContent}>
+                      <ActivityIndicator size="small" color="white" />
+                      <Text style={[styles.submitText, { marginLeft: 10 }]}>
+                        Saving Product...
+                      </Text>
+                    </View>
+                  ) : (
+                    <Text style={styles.submitText}>List Product</Text>
+                  )}
                 </TouchableOpacity>
                 
                 {/* Info Text */}
                 <Text style={styles.infoText}>
-                  💡 Form data will be logged to console (Firestore integration coming soon)
+                  💡 Product will be saved to Firestore database
                 </Text>
               </View>
             )}
@@ -380,30 +314,6 @@ const styles = StyleSheet.create({
     textAlignVertical: 'top',
   },
 
-  uploadBox: {
-    borderWidth: 2,
-    borderColor: COLORS.primary,
-    borderStyle: 'dashed',
-    borderRadius: 18,
-    paddingVertical: 24,
-    alignItems: 'center',
-    marginBottom: 18,
-    backgroundColor: 'rgba(255,255,255,0.03)',
-  },
-
-  uploadTitle: {
-    color: COLORS.primary,
-    fontSize: 16,
-    fontWeight: '700',
-    marginTop: 8,
-  },
-
-  uploadSub: {
-    color: COLORS.textGrey,
-    fontSize: 13,
-    marginTop: 4,
-  },
-
   submitBtn: {
     backgroundColor: COLORS.primary,
     paddingVertical: 16,
@@ -432,23 +342,18 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
 
-  imagePreviewContainer: {
-    alignItems: 'center',
-  },
-
-  imagePreview: {
-    width: 80,
-    height: 80,
-    borderRadius: 12,
-    marginBottom: 8,
-  },
-
   infoText: {
     color: COLORS.textGrey,
     fontSize: 12,
     textAlign: 'center',
     marginTop: 12,
     fontStyle: 'italic',
+  },
+
+  submitBtnContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });
 

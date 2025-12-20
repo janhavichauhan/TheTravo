@@ -5,13 +5,41 @@ import {
   Image,
   StyleSheet,
   TouchableOpacity,
+  Alert,
+  ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ChevronLeft, Edit3, Camera } from 'lucide-react-native';
+import { ChevronLeft, Edit3, Camera, LogOut } from 'lucide-react-native';
 import CustomInput from '../components/CustomInput';
 import { COLORS, IMAGES } from '../constants/theme';
+import { useAuth } from '../context/AuthContext';
 
 const ProfileScreen = ({ navigation }) => {
+  const { user, logout, loading } = useAuth();
+
+  const handleLogout = async () => {
+    Alert.alert(
+      'Logout',
+      'Are you sure you want to logout?',
+      [
+        {
+          text: 'Cancel',
+          style: 'cancel',
+        },
+        {
+          text: 'Logout',
+          style: 'destructive',
+          onPress: async () => {
+            const result = await logout();
+            if (!result.success) {
+              Alert.alert('Error', result.error || 'Failed to logout');
+            }
+          },
+        },
+      ]
+    );
+  };
+
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
@@ -34,17 +62,17 @@ const ProfileScreen = ({ navigation }) => {
           </TouchableOpacity>
         </View>
 
-        <Text style={styles.userName}>Alisson Becker</Text>
-        <Text style={styles.userEmail}>alissonbecker@gmail.com</Text>
+        <Text style={styles.userName}>{user?.displayName || 'User'}</Text>
+        <Text style={styles.userEmail}>{user?.email || ''}</Text>
 
         <View style={styles.form}>
           <CustomInput
             label="Full Name"
-            placeholder="Alisson Becker"
+            placeholder={user?.displayName || 'Full Name'}
           />
           <CustomInput
             label="Email Address"
-            placeholder="alissonbecker@gmail.com"
+            placeholder={user?.email || 'Email Address'}
             keyboardType="email-address"
           />
           <CustomInput
@@ -56,6 +84,24 @@ const ProfileScreen = ({ navigation }) => {
 
         <TouchableOpacity style={styles.saveBtn}>
           <Text style={styles.saveBtnText}>Save Changes</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[styles.logoutBtn, loading && styles.logoutBtnDisabled]}
+          onPress={handleLogout}
+          disabled={loading}
+        >
+          {loading ? (
+            <View style={styles.loadingContainer}>
+              <ActivityIndicator size="small" color="white" />
+              <Text style={styles.logoutBtnText}>Logging out...</Text>
+            </View>
+          ) : (
+            <>
+              <LogOut color="white" size={18} />
+              <Text style={styles.logoutBtnText}>Logout</Text>
+            </>
+          )}
         </TouchableOpacity>
       </View>
     </SafeAreaView>
@@ -162,6 +208,36 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '700',
     letterSpacing: 0.3,
+  },
+
+  logoutBtn: {
+    backgroundColor: '#FF3B30',
+    width: '100%',
+    paddingVertical: 16,
+    borderRadius: 20,
+    marginTop: 16,
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 8,
+  },
+
+  logoutBtnDisabled: {
+    opacity: 0.7,
+  },
+
+  logoutBtnText: {
+    color: 'white',
+    fontSize: 16,
+    fontWeight: '700',
+    letterSpacing: 0.3,
+  },
+
+  loadingContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
   },
 });
 

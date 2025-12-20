@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import {
   View,
   Text,
@@ -10,29 +10,68 @@ import {
   KeyboardAvoidingView,
   Platform,
   Dimensions,
+  ActivityIndicator,
 } from 'react-native';
 import { ChevronLeft, Mail, Lock } from 'lucide-react-native';
 import CustomInput from '../components/CustomInput';
 import { COLORS } from '../constants/theme';
+import { useAuth } from '../context/AuthContext';
 
 const { height } = Dimensions.get('window');
 
 export default function SignInScreen({ navigation }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const { login, resetPassword, loading } = useAuth();
 
   const validateEmail = (e) => /\S+@\S+\.\S+/.test(e);
 
-  const handleSignIn = () => {
-    if (!email.trim() || !password) {
-      Alert.alert('Validation', 'Please fill all fields');
+  const handleSignIn = async () => {
+    // Input validation
+    if (!email.trim()) {
+      Alert.alert('Validation Error', 'Please enter your email address');
       return;
     }
+    
     if (!validateEmail(email)) {
-      Alert.alert('Validation', 'Please enter a valid email address');
+      Alert.alert('Validation Error', 'Please enter a valid email address');
       return;
     }
-    navigation.navigate('Main');
+    
+    if (!password) {
+      Alert.alert('Validation Error', 'Please enter your password');
+      return;
+    }
+
+    const result = await login(email.trim(), password);
+    
+    if (!result.success) {
+      Alert.alert('Sign In Failed', result.error);
+    }
+    // Navigation will be handled automatically by AuthContext state change
+  };
+
+  const handleForgotPassword = async () => {
+    if (!email.trim()) {
+      Alert.alert('Email Required', 'Please enter your email address first');
+      return;
+    }
+    
+    if (!validateEmail(email)) {
+      Alert.alert('Invalid Email', 'Please enter a valid email address');
+      return;
+    }
+
+    const result = await resetPassword(email.trim());
+    
+    if (result.success) {
+      Alert.alert(
+        'Password Reset Email Sent',
+        'Please check your email for password reset instructions.'
+      );
+    } else {
+      Alert.alert('Reset Failed', result.error);
+    }
   };
 
   return (
@@ -82,10 +121,25 @@ export default function SignInScreen({ navigation }) {
 
             <TouchableOpacity
               activeOpacity={0.9}
-              style={styles.primaryBtn}
+              style={[styles.primaryBtn, loading && styles.primaryBtnDisabled]}
               onPress={handleSignIn}
+              disabled={loading}
             >
-              <Text style={styles.primaryBtnText}>Sign In</Text>
+              {loading ? (
+                <View style={styles.loadingContainer}>
+                  <ActivityIndicator size="small" color="white" />
+                  <Text style={styles.primaryBtnText}>Signing In...</Text>
+                </View>
+              ) : (
+                <Text style={styles.primaryBtnText}>Sign In</Text>
+              )}
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={handleForgotPassword}
+              style={styles.forgotPasswordBtn}
+            >
+              <Text style={styles.forgotPasswordText}>Forgot Password?</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -171,6 +225,29 @@ const styles = StyleSheet.create({
     color: 'white',
     fontSize: 16,
     fontWeight: '700',
+  },
+
+  primaryBtnDisabled: {
+    backgroundColor: COLORS.textGrey,
+    opacity: 0.7,
+  },
+
+  loadingContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+
+  forgotPasswordBtn: {
+    marginTop: 16,
+    alignItems: 'center',
+  },
+
+  forgotPasswordText: {
+    color: COLORS.primary,
+    fontSize: 14,
+    fontWeight: '600',
   },
 
   footerWrap: {
